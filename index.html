@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Visualisasi Web 3D - Model Kawasan Ruko Multi Altitude</title>
+  <link href="https://cesium.com/downloads/cesiumjs/releases/1.104/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.104/Build/Cesium/Cesium.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* ============ RESET & TOKENS ============ */
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg-void: #08050f;
+      --glass: rgba(24, 14, 48, 0.68);
+      --glass-strong: rgba(17, 9, 36, 0.92);
+      --border-soft: rgba(196, 165, 255, 0.22);
+      --accent-violet: #a78bfa;
+      --accent-fuchsia: #f472b6;
+      --accent-cyan: #67e8f9;
+      --accent-mint: #6ee7b7;
+      --grad-primary: linear-gradient(135deg, #7c3aed 0%, #d946ef 50%, #ec4899 100%);
+      --grad-soft: linear-gradient(135deg, rgba(124,58,237,0.35), rgba(236,72,153,0.25));
+      --text-main: #f5f3ff;
+      --text-dim: #a9a4c4;
+      --text-faint: #7a7593;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-float: 0 25px 60px -15px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.03);
+      --font-display: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+      --font-body: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+    }
+
+    body { margin: 0; background: var(--bg-void); color: var(--text-main); height: 100vh; overflow: hidden; font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+    #cesiumContainer { width: 100%; height: 100%; }
+
+    .icon { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; vertical-align: -3px; }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: linear-gradient(var(--accent-violet), var(--accent-fuchsia)); border-radius: 10px; }
+
+    /* ============ PENCARIAN (SEARCH BAR) ============ */
+    .search-container {
+      position: fixed; 
+      bottom: 24px;
+      left: 50%; 
+      transform: translateX(-50%);
+      width: 360px; 
+      max-width: calc(100vw - 130px); 
+      z-index: 1000;
+    }
+    .search-box {
+      display: flex; align-items: center; 
+      background: rgba(8, 5, 15, 0.35); 
+      border: 1px solid rgba(255, 255, 255, 0.15); 
+      border-radius: 30px; 
+      padding: 10px 18px; 
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2); 
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      transition: all 0.3s ease;
+    }
+    .search-box:focus-within {
+      background: rgba(17, 9, 36, 0.65);
+      border-color: var(--accent-violet);
+    }
+    .search-box .icon { color: var(--text-dim); margin-right: 10px; width: 18px; height: 18px; transition: color 0.3s; }
+    .search-box:focus-within .icon { color: var(--accent-cyan); }
+    .search-box input {
+      flex: 1; background: transparent; border: none; color: #fff; font-size: 13.5px;
+      font-family: var(--font-body); outline: none; font-weight: 500;
+    }
+    .search-box input::placeholder { color: rgba(255, 255, 255, 0.5); }
+    
+    .search-results {
+      position: absolute; 
+      bottom: calc(100% + 12px); 
+      left: 0; right: 0;
+      background: var(--glass-strong); border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md); overflow: hidden; display: none;
+      box-shadow: 0 -15px 40px rgba(0,0,0,0.6); 
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      max-height: 300px; overflow-y: auto;
+    }
+    .search-item {
+      padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.06);
+      cursor: pointer; transition: background 0.2s; color: var(--text-main); font-size: 12.5px; line-height: 1.4;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: rgba(167,139,250,0.15); }
+    .search-item b { color: var(--accent-cyan); font-family: var(--font-display); font-size: 13.5px; }
+    .search-item small { color: var(--text-dim); display: block; margin-top: 3px; font-weight: 500; }
+    
+    .search-results::-webkit-scrollbar { width: 6px; }
+    .search-results::-webkit-scrollbar-thumb { background: rgba(167,139,250,0.4); border-radius: 4px; }
+
+    /* ============ LOADING OVERLAY ============ */
+    #loadingOverlay {
+      position: fixed; inset: 0; z-index: 20000; background: radial-gradient(circle at 30% 20%, #241147 0%, #08050f 70%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+    #loadingOverlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .load-orb { width: 64px; height: 64px; border-radius: 50%; background: var(--grad-primary); position: relative; box-shadow: 0 0 50px rgba(217,70,239,0.55); animation: pulseOrb 1.6s ease-in-out infinite; }
+    .load-orb::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid rgba(167,139,250,0.4); border-top-color: var(--accent-cyan); animation: spinOrb 1.1s linear infinite; }
+    @keyframes pulseOrb { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.85); } }
+    @keyframes spinOrb { to { transform: rotate(360deg); } }
+    .load-text { font-family: var(--font-display); font-size: 13.5px; font-weight: 600; letter-spacing: 0.3px; color: var(--text-dim); }
+    .load-text b { color: #fff; }
+
+    /* ============ TOOLTIP ============ */
+    .term-tip { position: relative; display: inline-flex; }
+    .term-tip .qmark {
+      width: 15px; height: 15px; border-radius: 50%; background: rgba(167,139,250,0.18); border: 1px solid rgba(167,139,250,0.5);
+      color: var(--accent-violet); font-size: 9.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; margin-left: 5px; flex-shrink: 0; transition: 0.2s;
+    }
+    .term-tip .qmark:hover, .term-tip.open .qmark { background: var(--accent-violet); color: #1e1235; }
+    .term-tip .bubble {
+      position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(4px);
+      width: 220px; background: var(--glass-strong); border: 1px solid var(--border-soft); border-radius: 12px;
+      padding: 11px 13px; font-size: 11px; line-height: 1.5; color: var(--text-dim); font-weight: 500;
+      box-shadow: var(--shadow-float); opacity: 0; visibility: hidden; transition: 0.18s ease; z-index: 50; pointer-events: none;
+    }
+    .term-tip.open .bubble { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+    .term-tip .bubble b { color: #fff; }
+
+    /* ============ INFO PANEL ============ */
+    .info-panel {
+      position: fixed; top: 16px; left: 16px; width: 336px; max-width: calc(100vw - 32px); background: var(--glass);
+      border: 1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 20px;
+      z-index: 900; backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      box-shadow: var(--shadow-float); font-size: 13px;
+      transition: width 0.3s cubic-bezier(.4,0,.2,1), padding 0.3s ease;
+    }
+    .info-panel.collapsed { width: 250px; padding: 13px 16px; }
+    .info-panel.collapsed .panel-body { display: none; }
+    .info-panel.collapsed h1 { font-size: 13px; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; cursor: pointer; }
+    .info-panel h1 { margin: 0; font-family: var(--font-display); font-size: 15.5px; color: #fff; font-weight: 700; letter-spacing: 0.1px; line-height: 1.38; }
+    .collapse-toggle { background: var(--grad-soft); border: 1px solid var(--border-soft); border-radius: 9px; width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #eee; transition: transform 0.3s cubic-bezier(.4,0,.2,1), background 0.2s ease; }
+    .collapse-toggle:hover { background: var(--grad-primary); }
+    .collapse-toggle.rotated { transform: rotate(-180deg); }
+
+    .eyebrow { color: var(--accent-fuchsia); font-size: 10px; margin: 15px 0 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.1px; display: flex; align-items: center; gap: 6px; }
+    .eyebrow::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(244,114,182,0.35), transparent); }
+
+    .info-detail { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+    .info-detail .icon-wrap { width: 26px; height: 26px; border-radius: 8px; background: var(--grad-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .info-detail .icon-wrap .icon { color: var(--accent-violet); width: 13px; height: 13px; }
+    .info-detail .label { color: var(--text-faint); min-width: 4px; flex-shrink: 0; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 2px; }
+    .info-detail .value { color: var(--text-main); font-size: 12.5px; line-height: 1.45; font-weight: 500; }
+
+    .info-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(167, 139, 250, 0.35), transparent); margin: 16px 0; }
+
+    .interact-hints { background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 13px 14px; }
+    .interact-hints .hint-title { display: flex; align-items: center; gap: 6px; margin: 0 0 10px 0; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; color: var(--accent-cyan); }
+    .interact-hints ul { margin: 0; padding-left: 0; list-style: none; color: var(--text-dim); }
+    .interact-hints li { display: flex; gap: 8px; margin-bottom: 8px; font-size: 11.5px; line-height: 1.4; align-items: flex-start; }
+    .interact-hints li:last-child { margin-bottom: 0; }
+    .interact-hints li .icon { color: var(--accent-mint); margin-top: 2px; }
+    .interact-hints li b { color: #ffffff; font-weight: 700; }
+
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+    .status-badge { display: inline-flex; align-items: center; gap: 5px; background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); padding: 6px 11px; border-radius: 20px; font-size: 10.5px; font-weight: 700; }
+    .status-badge.alt { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; border-color: rgba(139, 92, 246, 0.4); }
+
+    /* ============ OBJECT INFO CARD ============ */
+    .object-card {
+      position: fixed; width: 264px; max-width: calc(100vw - 32px);
+      background: var(--glass-strong); border: 1px solid var(--border-soft); border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-float); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      z-index: 5000; opacity: 0; visibility: hidden; transform: translateY(6px) scale(0.97); transform-origin: top left;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(.4,0,.2,1), visibility 0.18s;
+      pointer-events: none; font-size: 12.5px;
+    }
+    .object-card.active { opacity: 1; visibility: visible; transform: translateY(0) scale(1); pointer-events: auto; }
+
+    .oc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .oc-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .oc-icon-badge { width: 26px; height: 26px; border-radius: 8px; background: var(--grad-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .oc-icon-badge .icon { color: var(--accent-violet); width: 13px; height: 13px; }
+    .oc-head h3 { margin: 0; font-family: var(--font-display); font-size: 12.5px; font-weight: 700; color: #fff; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .oc-close { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); color: #fff; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .oc-close:hover { background: #ef4444; border-color: #ef4444; transform: rotate(90deg); }
+
+    .oc-body { padding: 14px; }
+    .oc-field { margin-bottom: 12px; }
+    .oc-field:last-of-type { margin-bottom: 0; }
+    .oc-field .label { display: block; color: var(--text-faint); font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+    .oc-field .value { color: var(--text-main); font-size: 13px; font-weight: 500; }
+    .oc-field .value.strong { font-family: var(--font-display); font-size: 14.5px; color: var(--accent-cyan); font-weight: 700; }
+
+    .oc-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(167,139,250,0.35), transparent); margin: 14px 0 10px; }
+    .oc-subhead { display: flex; align-items: center; gap: 6px; margin: 0 0 9px; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--accent-cyan); }
+    .oc-accuracy-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 11.5px; color: var(--text-dim); font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .oc-accuracy-row:last-of-type { border-bottom: none; }
+    .oc-accuracy-row b { color: var(--text-main); font-weight: 700; }
+
+    .oc-field#measureResult { display:none; margin-top: 12px; }
+    
+    .oc-detail-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 14px; padding: 11px; background: var(--grad-primary); color: #fff; border: none; border-radius: var(--radius-sm); cursor: pointer; font-weight: 700; font-size: 12.5px; font-family: var(--font-display); transition: 0.2s; box-shadow: 0 10px 22px rgba(168,45,220,0.35); }
+    .oc-detail-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 28px rgba(168,45,220,0.5); }
+    .oc-detail-btn:active { transform: translateY(0) scale(0.98); }
+
+    /* ============ MENU BUTTON ============ */
+    .menu-btn {
+      position: fixed; top: 16px; right: 16px; display: flex; align-items: center; gap: 9px;
+      background: var(--grad-primary); border: 1px solid rgba(255,255,255,0.25);
+      color: white; padding: 12px 21px; border-radius: 30px; cursor: pointer; font-weight: 700; font-size: 13.5px;
+      font-family: var(--font-display);
+      z-index: 9999; box-shadow: 0 14px 30px rgba(168, 45, 220, 0.4); transition: all 0.25s cubic-bezier(.4,0,.2,1);
+    }
+    .menu-btn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 18px 36px rgba(168, 45, 220, 0.55); }
+    .menu-btn:active { transform: translateY(0) scale(0.98); }
+    .menu-btn .pulse-ring { position: absolute; inset: -5px; border-radius: 30px; border: 2px solid var(--accent-fuchsia); animation: ringPulse 1.8s ease-out infinite; pointer-events: none; }
+    @keyframes ringPulse { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
+
+    /* ============ SIDEBAR ============ */
+    .sidebar {
+      position: fixed; top: 0; right: -440px; width: 400px; max-width: 100vw; height: 100vh;
+      background: var(--glass-strong); border-left: 1px solid var(--border-soft); padding: 22px; z-index: 10000;
+      transition: right 0.45s cubic-bezier(.16,1,.3,1);
+      box-shadow: -20px 0 50px rgba(0,0,0,0.65); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .sidebar.active { right: 0; }
+
+    .sidebar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .sidebar-header .title-wrap { display: flex; align-items: center; gap: 10px; }
+    .sidebar-header .logo-dot { width: 34px; height: 34px; border-radius: 10px; background: var(--grad-primary); display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(168,45,220,0.4); }
+    .sidebar-header h2 { margin: 0; font-family: var(--font-display); font-size: 16.5px; color: #ffffff; font-weight: 700; }
+    .sidebar-header .subtitle { margin: 1px 0 0; font-size: 10.5px; color: var(--text-faint); font-weight: 600; }
+    .close-btn { background: rgba(255, 255, 255, 0.08); color: #ffffff; border: 1px solid rgba(255,255,255,0.1); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+    .close-btn:hover { background: #ef4444; border-color: #ef4444; transform: rotate(90deg); }
+
+    .tab-nav { display: flex; gap: 6px; margin-bottom: 20px; background: rgba(0,0,0,0.2); padding: 5px; border-radius: 14px; border: 1px solid var(--border-soft); }
+    .tab-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; background: transparent; border: none; border-radius: 10px; color: var(--text-faint); font-size: 8.7px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; cursor: pointer; transition: 0.2s; font-family: var(--font-body); }
+    .tab-btn:hover { color: var(--text-main); }
+    .tab-btn.active { background: var(--grad-primary); color: #fff; box-shadow: 0 6px 15px rgba(168,45,220,0.4); }
+    .tab-panel { display: none; animation: fadeSlideIn 0.3s ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .panel-section { background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 16px; }
+    .section-title { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 11.5px; color: var(--accent-violet); font-weight: 700; margin: 0 0 14px 0; text-transform: uppercase; letter-spacing: 0.6px; }
+    .section-title .icon-wrap { width: 24px; height: 24px; border-radius: 7px; background: var(--grad-soft); display: flex; align-items: center; justify-content: center; }
+
+    .model-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; margin-bottom: 9px; background: rgba(255, 255, 255, 0.05); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 600; transition: 0.22s cubic-bezier(.4,0,.2,1); text-align: left; font-family: var(--font-body); }
+    .model-btn:last-child { margin-bottom: 0; }
+    .model-btn:hover { background: rgba(255, 255, 255, 0.1); transform: translateX(3px); }
+    .model-btn.active { background: var(--grad-primary); color: #fff; box-shadow: 0 8px 20px rgba(168,45,220,0.35); border-color: transparent; }
+    .model-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.5; margin-left: auto; flex-shrink: 0; }
+    .model-btn.active .dot { opacity: 1; box-shadow: 0 0 8px currentColor; }
+
+    .tweak-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
+    .tweak-group label { display: block; font-size: 10px; color: var(--text-faint); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 6px; }
+    input[type="number"], input[type="text"] { width: 100%; padding: 11px; background: rgba(0, 0, 0, 0.32); border: 1px solid var(--border-soft); color: white; border-radius: var(--radius-sm); font-size: 13px; font-family: var(--font-body); transition: 0.2s; }
+    input[type="number"]:focus, input[type="text"]:focus { outline: none; border-color: var(--accent-violet); box-shadow: 0 0 0 3px rgba(167,139,250,0.18); }
+
+    .update-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; background: var(--grad-primary); color: #ffffff; border: none; border-radius: var(--radius-sm); cursor: pointer; font-weight: 700; font-size: 13.5px; margin-top: 4px; font-family: var(--font-display); transition: 0.2s; box-shadow: 0 10px 24px rgba(168,45,220,0.35); }
+    .update-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(168,45,220,0.5); }
+    .update-btn:active { transform: translateY(0) scale(0.98); }
+
+    .research-text { font-size: 12.5px; line-height: 1.65; color: var(--text-dim); margin: 0 0 16px 0; }
+    .research-text b { color: #fff; }
+
+    .step-list { list-style: none; margin: 0; padding: 0; }
+    .step-list li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; font-size: 12px; color: var(--text-dim); border-left: 2px solid rgba(167,139,250,0.3); padding-left: 15px; margin-left: 8px; position: relative; font-weight: 500; }
+    .step-list li::before { content: ''; position: absolute; left: -5.5px; top: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--grad-primary); box-shadow: 0 0 8px rgba(217,70,239,0.6); }
+    .step-list li:last-child { border-left-color: transparent; }
+
+    .glossary-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .glossary-chip { 
+      display: inline-flex; align-items: center; 
+      background: rgba(103, 232, 249, 0.1); border: 1px solid rgba(103, 232, 249, 0.3); 
+      color: var(--accent-cyan); font-size: 10.5px; font-weight: 700; 
+      padding: 6px 11px; border-radius: 20px; 
+    }
+
+    .rmse-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 4px; }
+    .rmse-table th, .rmse-table td { padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: center; }
+    .rmse-table th { color: var(--accent-violet); text-transform: uppercase; font-size: 9px; letter-spacing: 0.3px; font-weight: 800; }
+    .rmse-table th:first-child, .rmse-table td:first-child { text-align: left; color: #cbd5e1; font-weight: 600; }
+    .rmse-table input { padding: 7px 4px; font-size: 11px; text-align: center; }
+    .fill-note { font-size: 10.5px; color: var(--text-faint); line-height: 1.5; margin: 0 0 14px 0; }
+
+    /* ========================================================
+       PERBAIKAN CSS UNTUK TAB METADATA
+       ======================================================== */
+    .meta-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12px; }
+    .meta-row:last-child { border-bottom: none; }
+    
+    .meta-row .m-label { color: var(--text-main); flex-shrink: 0; font-weight: 600; display: flex; align-items: center; }
+    .meta-row .m-value { color: var(--text-main); text-align: right; font-weight: 600; }
+
+    .faq-item { border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .faq-item:last-child { border-bottom: none; }
+    .faq-q { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 13px 2px; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-main); transition: 0.2s; }
+    .faq-q:hover { color: var(--accent-violet); }
+    .faq-q .icon { flex-shrink: 0; transition: transform 0.25s cubic-bezier(.4,0,.2,1); color: var(--accent-violet); }
+    .faq-item.open .faq-q .icon { transform: rotate(180deg); }
+    .faq-a { max-height: 0; overflow: hidden; font-size: 11.5px; color: var(--text-dim); line-height: 1.6; transition: max-height 0.3s ease; }
+    .faq-item.open .faq-a { max-height: 220px; padding-bottom: 13px; }
+
+    .cesium-viewer-toolbar { display: block !important; position: absolute !important; top: 16px !important; right: 250px !important; z-index: 9998 !important; }
+
+    /* RESKIN BASEMAP PICKER */
+    .cesium-baseLayerPicker-dropDown {
+      background: var(--glass-strong) !important;
+      border: 1px solid var(--border-soft) !important; border-radius: 18px !important;
+      backdrop-filter: blur(22px) !important; -webkit-backdrop-filter: blur(22px) !important;
+      box-shadow: var(--shadow-float) !important; padding: 16px !important;
+    }
+    .cesium-baseLayerPicker-sectionTitle {
+      color: #ffffff !important; font-family: var(--font-display) !important; font-weight: 700 !important; font-size: 15px !important;
+      border-bottom: 1px solid rgba(167,139,250,0.25) !important; padding-bottom: 8px !important;
+    }
+    .cesium-baseLayerPicker-category { border: none !important; }
+    .cesium-baseLayerPicker-item { background: rgba(255,255,255,0.04) !important; border: 1px solid rgba(255,255,255,0.08) !important; border-radius: 12px !important; transition: 0.2s ease !important; }
+    .cesium-baseLayerPicker-item:hover { border-color: rgba(167,139,250,0.6) !important; background: rgba(167,139,250,0.14) !important; transform: scale(1.03); }
+    .cesium-baseLayerPicker-item.cesium-baseLayerPicker-selectedItem { border-color: #a78bfa !important; box-shadow: 0 0 0 2px rgba(167,139,250,0.5) !important; }
+    .cesium-baseLayerPicker-itemLabel { color: #d7d9e3 !important; font-family: var(--font-body) !important; font-size: 11.5px !important; }
+    .cesium-baseLayerPicker-dropDown::-webkit-scrollbar { width: 8px; }
+    .cesium-baseLayerPicker-dropDown::-webkit-scrollbar-thumb { background: rgba(167,139,250,0.4); border-radius: 4px; }
+    .cesium-widget-credits { font-family: var(--font-body) !important; opacity: 0.55; }
+
+    /* ============ TUTORIAL ONBOARDING ============ */
+    .tutorial-backdrop {
+      position: fixed; inset: 0; z-index: 20500; background: rgba(4, 2, 12, 0.72);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    .tutorial-backdrop.active { opacity: 1; visibility: visible; }
+    .tutorial-card {
+      width: 420px; max-width: 100%; max-height: calc(100vh - 40px); overflow-y: auto;
+      background: var(--glass-strong); border: 1px solid var(--border-soft); border-radius: 24px;
+      padding: 26px 26px 22px; box-shadow: var(--shadow-float);
+      transform: translateY(14px) scale(0.98); transition: transform 0.35s cubic-bezier(.16,1,.3,1);
+    }
+    .tutorial-backdrop.active .tutorial-card { transform: translateY(0) scale(1); }
+    .tutorial-topline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .tutorial-step-pill { font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--accent-fuchsia); background: rgba(244,114,182,0.12); border: 1px solid rgba(244,114,182,0.3); padding: 5px 11px; border-radius: 20px; }
+    .tutorial-skip { background: none; border: none; color: var(--text-faint); font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: var(--font-body); padding: 4px; transition: color 0.2s; }
+    .tutorial-skip:hover { color: var(--text-main); }
+    .tutorial-icon-badge { width: 52px; height: 52px; border-radius: 16px; background: var(--grad-primary); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; box-shadow: 0 10px 26px rgba(168,45,220,0.4); }
+    .tutorial-icon-badge .icon { width: 26px; height: 26px; color: #fff; }
+    .tutorial-card h3 { font-family: var(--font-display); font-size: 18.5px; color: #fff; margin: 0 0 10px; font-weight: 700; line-height: 1.3; }
+    .tutorial-card p { font-size: 13px; line-height: 1.65; color: var(--text-dim); margin: 0 0 4px; }
+    .tutorial-card .tut-list { list-style: none; margin: 14px 0 0; padding: 0; }
+    .tutorial-card .tut-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--text-dim); padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .tutorial-card .tut-list li:last-child { border-bottom: none; }
+    .tutorial-card .tut-list li .icon { color: var(--accent-mint); margin-top: 2px; flex-shrink: 0; }
+    .tutorial-card .tut-list li b { color: #fff; }
+    .tutorial-dots { display: flex; gap: 6px; justify-content: center; margin: 20px 0 18px; }
+    .tutorial-dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.18); transition: 0.25s ease; }
+    .tutorial-dots span.active { width: 20px; border-radius: 4px; background: var(--grad-primary); }
+    .tutorial-nav { display: flex; gap: 10px; }
+    .tutorial-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 12px; border-radius: var(--radius-sm); font-weight: 700; font-size: 13px; font-family: var(--font-display); cursor: pointer; transition: 0.2s; border: 1px solid transparent; }
+    .tutorial-btn.primary { background: var(--grad-primary); color: #fff; box-shadow: 0 10px 22px rgba(168,45,220,0.35); }
+    .tutorial-btn.primary:hover { transform: translateY(-1px); box-shadow: 0 14px 28px rgba(168,45,220,0.5); }
+    .tutorial-btn.ghost { background: rgba(255,255,255,0.06); color: var(--text-dim); border-color: rgba(255,255,255,0.1); flex: 0 0 46px; }
+    .tutorial-btn.ghost:hover { background: rgba(255,255,255,0.12); color: #fff; }
+
+    .help-fab {
+      position: fixed; bottom: 20px; left: 20px; width: 46px; height: 46px; border-radius: 50%;
+      background: var(--glass-strong); border: 1px solid var(--border-soft); color: var(--accent-violet);
+      display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 9999;
+      box-shadow: var(--shadow-float); transition: 0.25s cubic-bezier(.4,0,.2,1);
+    }
+    .help-fab:hover { transform: translateY(-2px) scale(1.05); background: var(--grad-primary); color: #fff; }
+    .help-fab .icon { width: 20px; height: 20px; }
+
+    @media (max-width: 640px) {
+      .info-panel { top: 12px; left: 12px; width: calc(100vw - 90px); padding: 14px 16px; }
+      .info-panel.collapsed { width: calc(100vw - 90px); }
+      .menu-btn { top: 12px; right: 12px; padding: 11px 14px; font-size: 0; gap: 0; }
+      .menu-btn .icon { width: 18px; height: 18px; }
+      .sidebar { width: 100vw; right: -100vw; padding: 18px; }
+      .cesium-viewer-toolbar { right: 14px !important; top: 70px !important; }
+      .tab-btn { font-size: 8px; }
+      .help-fab { bottom: 14px; left: 14px; width: 42px; height: 42px; }
+      .tutorial-card { padding: 22px 20px 18px; border-radius: 20px; }
+      .search-container { bottom: 20px; top: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="cesiumContainer"></div>
+
+  <!-- SEARCH BAR (PENCARIAN RUKO) -->
+  <div class="search-container">
+    <div class="search-box">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <input type="text" id="searchInput" placeholder="Cari Ruko, Blok (38 F), atau Jenis..." autocomplete="off">
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay">
+    <div class="load-orb"></div>
+    <p class="load-text" id="loadingText">Menyiapkan <b>visualisasi 3D</b>…</p>
+  </div>
+
+  <!-- ICON DEFS -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h4l2 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z"/></symbol>
+      <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 20V10M12 20V4M20 20v-7"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 6 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-6-3.5-9s1-6.5 3.5-9Z"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a6 6 0 0 0-4 10.5c.7.6 1 1.4 1 2.5h6c0-1.1.3-1.9 1-2.5A6 6 0 0 0 12 2Z"/></symbol>
+      <symbol id="i-drag" viewBox="0 0 24 24"><path d="M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></symbol>
+      <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-plane" viewBox="0 0 24 24"><path d="M2 16l20-8-8 20-3-8-9-4Z"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5V3Z"/><path d="M8 3v6h8V3M8 21v-8h8v8"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22.5v-18Z"/><path d="M4 4.5A2.5 2.5 0 0 0 6.5 7H20"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.6-2.4 1.9-2.4 3.5"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.5 2.5M16.5 16.5 19 19M19 5l-2.5 2.5M7.5 16.5 5 19"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+      <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21 3.25a2.25 2.25 0 0 0-3.18 0L2 19a2.25 2.25 0 0 0 3.18 3.18l15.74-15.74A2.25 2.25 0 0 0 21 3.25z"/><path d="M15 5l4 4M11 9l4 4M7 13l4 4"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="info-panel collapsed" id="infoPanel">
+    <div class="panel-head" onclick="toggleInfoPanel()">
+      <h1>Visualisasi Web 3D Model Kawasan Bangunan Ruko Berbasis Multi Altitude</h1>
+      <div class="collapse-toggle rotated" id="collapseToggle"><svg class="icon" style="width:13px;height:13px"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+    </div>
+
+    <div class="panel-body" id="panelBody">
+      <p class="eyebrow">Informasi Dataset</p>
+
+      <div class="info-detail">
+        <div class="icon-wrap"><svg class="icon"><use href="#i-pin"/></svg></div>
+        <div><span class="label">Lokasi</span><span class="value">Ruko Prominence Alam Sutera Kota Tangerang, Banten</span></div>
+      </div>
+      <div class="info-detail">
+        <div class="icon-wrap"><svg class="icon"><use href="#i-folder"/></svg></div>
+        <div><span class="label">Sumber</span><span class="value">Data PT. Terra Nusantara Geosurvey</span></div>
+      </div>
+      <div class="info-detail">
+        <div class="icon-wrap"><svg class="icon"><use href="#i-bars"/></svg></div>
+        <div><span class="label">Jenis</span><span class="value">UAV Oblique Photogrammetry — Altitude 100m, Altitude 200m, dan Multialtitude</span></div>
+      </div>
+      <div class="info-detail">
+        <div class="icon-wrap"><svg class="icon"><use href="#i-globe"/></svg></div>
+        <div><span class="label">Sistem Koordinat</span><span class="value">WGS'84 UTM ZONE 48 S</span></div>
+      </div>
+
+      <div class="info-divider"></div>
+
+      <div class="interact-hints">
+        <p class="hint-title"><svg class="icon"><use href="#i-bulb"/></svg>Cara Penggunaan</p>
+        <ul>
+          <li><svg class="icon"><use href="#i-drag"/></svg><span><b>Drag Kiri</b> — Geser area (Pan)</span></li>
+          <li><svg class="icon"><use href="#i-zoom"/></svg><span><b>Drag Kanan / Scroll</b> — Zoom in/out</span></li>
+          <li><svg class="icon"><use href="#i-rotate"/></svg><span><b>Ctrl + Drag Kiri</b> — Rotasi 3D (Tilt)</span></li>
+          <li><svg class="icon"><use href="#i-arrow"/></svg><span>Gunakan menu kanan untuk presisi posisi & skala</span></li>
+        </ul>
+      </div>
+
+      <div class="badge-row">
+        <span class="status-badge"><svg class="icon" style="width:11px;height:11px"><use href="#i-check"/></svg>WGS'84 UTM ZONE 48 S</span>
+        <span class="status-badge alt" id="basemap-indicator"><svg class="icon" style="width:11px;height:11px"><use href="#i-map"/></svg>Auto-Scale Aktif</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING CARD: info objek 3D -->
+  <div class="object-card" id="objectCard">
+    <div class="oc-head">
+      <div class="oc-title-wrap">
+        <div class="oc-icon-badge"><svg class="icon"><use href="#i-home"/></svg></div>
+        <h3 id="ocTitle">Informasi Ruko</h3>
+      </div>
+      <button class="oc-close" onclick="closeObjectCard()" aria-label="Tutup"><svg class="icon" style="width:11px;height:11px"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="oc-body">
+      <div class="oc-field">
+        <span class="label">Nama Toko</span>
+        <span class="value strong" id="ocNamaToko">—</span>
+      </div>
+      <div class="oc-field">
+        <span class="label">Jenis Toko</span>
+        <span class="value" id="ocJenisToko">—</span>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+        <div class="oc-field" style="margin-bottom:0;">
+          <span class="label">Blok</span>
+          <span class="value" id="ocBlok">—</span>
+        </div>
+        <div class="oc-field" style="margin-bottom:0;">
+          <span class="label">ID Ruko</span>
+          <span class="value" id="ocIDRuko">—</span>
+        </div>
+      </div>
+
+      <div class="oc-divider"></div>
+      
+      <p class="oc-subhead"><svg class="icon" style="width:11px;height:11px"><use href="#i-ruler"/></svg>Ketelitian Model 3D</p>
+      <div class="oc-accuracy-row"><span>Horizontal</span><b id="ocHorizontal">—</b></div>
+      <div class="oc-accuracy-row"><span>Vertikal</span><b id="ocVertikal">—</b></div>
+      <div class="oc-accuracy-row"><span>Relatif</span><b id="ocRelatif">—</b></div>
+
+      <div class="oc-field" id="measureResult" style="display:none; margin-top: 12px;">
+        <span class="label">Jarak Terukur</span>
+        <span class="value strong" id="measureDistance">0.000 m</span>
+      </div>
+
+      <button class="oc-detail-btn" id="btnMeasure" onclick="toggleMeasurement()" style="background: rgba(167,139,250,0.15); color: var(--accent-violet); margin-top: 12px; box-shadow: none;">
+        <svg class="icon" style="width:13px;height:13px"><use href="#i-ruler"/></svg>Alat Ukur 3D (Ruler)
+      </button>
+
+      <button class="oc-detail-btn" onclick="viewObjectDetail()"><svg class="icon" style="width:13px;height:13px"><use href="#i-arrow"/></svg>Lihat Detail Penelitian</button>
+    </div>
+  </div>
+
+  <button class="menu-btn" onclick="toggleSidebar()" style="position:fixed;" id="menuBtn">
+    <span class="pulse-ring" id="menuPulse"></span>
+    <svg class="icon" style="width:16px;height:16px"><use href="#i-layers"/></svg>
+    <span>Dashboard Informasi</span>
+  </button>
+
+  <div id="sidePanel" class="sidebar">
+    <div class="sidebar-header">
+      <div class="title-wrap">
+        <div class="logo-dot"><svg class="icon" style="width:17px;height:17px;color:#fff"><use href="#i-sparkle"/></svg></div>
+        <div>
+          <h2>Dashboard Detail Informasi</h2>
+          <p class="subtitle">Ruko Prominence, Alam Sutera Tangerang</p>
+        </div>
+      </div>
+      <button class="close-btn" onclick="toggleSidebar()"><svg class="icon" style="width:14px;height:14px;color:white"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="tab-nav">
+      <button class="tab-btn active" data-tab="dataset" onclick="switchTab('dataset')"><svg class="icon"><use href="#i-plane"/></svg>Dataset</button>
+      <button class="tab-btn" data-tab="penelitian" onclick="switchTab('penelitian')"><svg class="icon"><use href="#i-book"/></svg>Penelitian</button>
+      <button class="tab-btn" data-tab="analisis" onclick="switchTab('analisis')"><svg class="icon"><use href="#i-bars"/></svg>Analisis</button>
+      <button class="tab-btn" data-tab="metadata" onclick="switchTab('metadata')"><svg class="icon"><use href="#i-globe"/></svg>Metadata</button>
+      <button class="tab-btn" data-tab="bantuan" onclick="switchTab('bantuan')"><svg class="icon"><use href="#i-help"/></svg>Bantuan</button>
+    </div>
+
+    <div class="tab-panel active" id="tab-dataset">
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-plane"/></svg></span>Pilih Dataset UAV</p>
+        <button id="btn-multi" class="model-btn active" onclick="loadModel('multi')"><svg class="icon"><use href="#i-plane"/></svg>Multi Altitude (100+200m)<span class="dot"></span></button>
+        <button id="btn-100m" class="model-btn" onclick="loadModel('m100')"><svg class="icon"><use href="#i-plane"/></svg>Flight 1 — 100m<span class="dot"></span></button>
+        <button id="btn-200m" class="model-btn" onclick="loadModel('m200')"><svg class="icon"><use href="#i-plane"/></svg>Flight 2 — 200m<span class="dot"></span></button>
+      </div>
+
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-settings"/></svg></span>Koreksi Posisi & Skala</p>
+        <div class="tweak-grid">
+          <div class="tweak-group"><label>X — Kanan/Kiri (m)</label><input type="number" id="xOffset" step="0.5" value="0.0"></div>
+          <div class="tweak-group"><label>Y — Maju/Mundur (m)</label><input type="number" id="yOffset" step="0.5" value="0.0"></div>
+          <div class="tweak-group"><label>Z — Naik/Turun (m)</label><input type="number" id="heightOffset" step="0.5" value="0.0"></div>
+          <div class="tweak-group"><label>Skala (1.0 = Normal)</label><input type="number" id="scaleOffset" step="0.05" value="1.0"></div>
+        </div>
+        <button class="update-btn" id="updateBtn" onclick="updatePosition()"><svg class="icon" style="width:15px;height:15px"><use href="#i-save"/></svg>Update Transformasi</button>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tab-penelitian">
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-book"/></svg></span>Tujuan Penelitian</p>
+        <p class="research-text">Penelitian ini berjudul <b>"Analisis Ketelitian Geometri dan Visualisasi Web 3D Model Kawasan Bangunan Ruko Berbasis Multi Altitude Foto Udara Oblique"</b>. Tujuannya adalah menganalisis ketelitian geometri model 3D kawasan ruko hasil UAV Oblique Photogrammetry pada tiga konfigurasi tinggi terbang — <b>100m</b>, <b>200m</b>, dan <b>Multi Altitude (100+200m)</b> — serta membangun platform visualisasi web 3D berbasis CesiumJS untuk menyajikan hasilnya.</p>
+      </div>
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-arrow"/></svg></span>Tahapan Penelitian</p>
+        <ul class="step-list">
+          <li>Akuisisi Foto UAV Oblique Multialtitude</li>
+          <li>Aerial Triangulation (Relative Orientation)</li>
+          <li>Aerial Triangulation (Absolute Orientation)</li>
+          <li>Build 3D Reconstruction - 3D Mesh and Texturing</li>
+          <li>Konversi ke 3D Tiles</li>
+          <li>Evaluasi Ketelitian (ICP)</li>
+          <li>Visualisasi Web 3D</li>
+        </ul>
+      </div>
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-pin"/></svg></span>Pembuat</p>
+        <div class="meta-row"><span class="m-label">Nama</span><span class="m-value">Rachel Mirenda Papua Pasaribu</span></div>
+        <div class="meta-row"><span class="m-label">Program Studi</span><span class="m-value">Teknik Geodesi</span></div>
+        <div class="meta-row"><span class="m-label">Universitas</span><span class="m-value">Universitas Gadjah Mada</span></div>
+      </div>
+    </div>
+
+    <!-- TAB: ANALISIS KETELITIAN -->
+    <div class="tab-panel" id="tab-analisis">
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-bars"/></svg></span>Hasil Uji Ketelitian (ICP)</p>
+        
+        <div class="glossary-strip">
+          <span class="term-tip">
+            <span class="glossary-chip" onclick="toggleTerm(this.parentElement)">CE90 (Horizontal) <span class="qmark">?</span></span>
+            <span class="bubble"><b>CE90 / RMSE</b> — ketelitian horizontal (X, Y). Rata-rata selisih antara koordinat model 3D dengan titik referensi.</span>
+          </span>
+          <span class="term-tip">
+            <span class="glossary-chip" onclick="toggleTerm(this.parentElement)">LE90 (Vertikal) <span class="qmark">?</span></span>
+            <span class="bubble"><b>LE90</b> — tingkat ketelitian vertikal (elevasi / tinggi) pada model 3D.</span>
+          </span>
+          <span class="term-tip">
+            <span class="glossary-chip" onclick="toggleTerm(this.parentElement)">Dimensi Fasad <span class="qmark">?</span></span>
+            <span class="bubble"><b>Ketelitian Fasad</b> — tingkat akurasi ukuran dimensi/vertikal pada sisi muka bangunan ruko.</span>
+          </span>
+        </div>
+        
+        <p class="fill-note">Hasil Uji Ketelitian ini berpotensi memiliki kesalahan</p>
+        <table class="rmse-table">
+          <thead><tr><th>Parameter</th><th>100 m</th><th>200 m</th><th>Multi Altitude</th></tr></thead>
+          <tbody>
+            <tr><td>Ketelitian Horizontal (m)</td><td><input type="text" placeholder="2.005 m"></td><td><input type="text" placeholder="3.986 m"></td><td><input type="text" placeholder="1.753 m"></td></tr>
+            <tr><td>Ketelitian Vertikal (m)</td><td><input type="text" placeholder="1.082 m"></td><td><input type="text" placeholder="0.870 m"></td><td><input type="text" placeholder="1.325 m"></td></tr>
+            <tr><td>Ketelitian Relatif Dimensi Fasad (m)</td><td><input type="text" placeholder="0.0302 m"></td><td><input type="text" placeholder="0.0542 m"></td><td><input type="text" placeholder="0.0581 m"></td></tr>
+            <tr><td>Total ICP</td><td><input type="text" placeholder="41 titik"></td><td><input type="text" placeholder="41 titik"></td><td><input type="text" placeholder="41 titik"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB: METADATA (SUDAH DIPERBAIKI SEMANTIK & WARNA PUTIH SEMUA) -->
+    <div class="tab-panel" id="tab-metadata">
+      <div class="panel-section">
+        <p class="section-title">
+          <span class="icon-wrap">
+            <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+          </span>
+          Metadata Teknis
+        </p>
+        
+        <div class="meta-row">
+          <span class="m-label">Sistem Referensi</span>
+          <span class="m-value">WGS 84</span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">Kamera</span>
+          <span class="m-value">Rainpo CA503R</span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">Focal Length</span>
+          <span class="m-value">40mm (Nadir) / 56mm (Oblique)</span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">Format Model</span>
+          <span class="m-value">3D Tiles</span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">Level of Detail</span>
+          <span class="m-value">
+            <span class="term-tip">LOD3
+              <span role="button" tabindex="0" class="qmark" onclick="toggleTerm(this.parentElement)" aria-label="Penjelasan LOD3">?</span>
+              <span class="bubble"><b>LOD3</b> — standar detail model 3D bangunan yang mencakup atap, dinding, dan detail fasad seperti jendela/pintu.</span>
+            </span>
+          </span>
+        </div>
+        
+        <!-- BAGIAN YANG SEBELUMNYA ABU-ABU SEKARANG SOLID PUTIH -->
+        <div class="meta-row">
+          <span class="m-label">Wahana / Drone</span>
+          <span class="m-value">DJI Matrice 300 Series</span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">
+            GSD 
+            <span class="term-tip" style="vertical-align:middle; margin-left: 5px;">
+              <span role="button" tabindex="0" class="qmark" onclick="toggleTerm(this.parentElement)" aria-label="Penjelasan GSD">?</span>
+              <span class="bubble"><b>GSD</b> (Ground Sample Distance) — jarak riil di lapangan yang diwakili satu piksel foto. Makin kecil, makin detail.</span>
+            </span>
+          </span>
+          <!-- Teks GSD dibuat sedikit ke bawah (line-height) agar tidak terlalu menumpuk -->
+          <span class="m-value" style="text-align: right; line-height: 1.45;">
+            1.4 cm/px (multialtitude)<br>1.9 cm/px (200m); 1.1 cm/px (100m)
+          </span>
+        </div>
+        
+        <div class="meta-row">
+          <span class="m-label">Tanggal Akuisisi</span>
+          <span class="m-value">08 Februari 2026</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tab-bantuan">
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-sparkle"/></svg></span>Panduan Penggunaan</p>
+        <p class="research-text">Belum familiar dengan tampilan ini? Jalankan tutorial singkat yang menjelaskan cara menjelajahi model 3D dan fungsi setiap panel pada web ini.</p>
+        <button class="update-btn" onclick="openTutorial(true)"><svg class="icon" style="width:15px;height:15px"><use href="#i-plane"/></svg>Mulai Tutorial</button>
+      </div>
+      <div class="panel-section">
+        <p class="section-title"><span class="icon-wrap"><svg class="icon"><use href="#i-help"/></svg></span>Istilah Penting</p>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu RMSE (Root Mean Square Error)?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">adalah ukuran akurasi yang menunjukkan seberapa besar rata-rata kesalahan posisi koordinat model 3D dibandingkan titik referensi di lapangan (ICP). Semakin kecil nilai RMSE, semakin tinggi ketelitian geometri model hasil fotogrametri.</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu ICP (Independent Check Point)?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">ICP (Independent Check Point) adalah titik uji di lapangan yang digunakan untuk mengecek akurasi model 3D. Berbeda dengan GCP, titik ICP tidak digunakan saat proses pembuatan model, melainkan hanya untuk mengukur tingkat ketelitian hasil akhir.</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu GCP (Ground Control Point)?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">GCP (Ground Control Point) adalah titik kontrol di lapangan yang memiliki koordinat presisi dan digunakan sebagai acuan saat proses georeferencing agar model 3D berada pada posisi yang sesuai dengan kondisi sebenarnya.</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu UAV Oblique Photogrammetry?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">UAV Oblique Photogrammetry adalah metode pemotretan udara menggunakan drone dengan kombinasi kamera nadir (tegak lurus) dan oblique (miring) untuk menghasilkan model 3D bangunan yang lebih lengkap, termasuk sisi fasad, bukan hanya bagian atap.</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu Multi Altitude?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">Kombinasi data foto udara dari dua ketinggian terbang berbeda (di penelitian ini 100m dan 200m) dalam satu proses pengolahan, untuk mendapat detail dan cakupan yang lebih optimal.</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+          <div class="faq-q">Apa itu (Level of Detail 3)?<svg class="icon"><use href="#i-arrow" transform="rotate(90 12 12)"/></svg></div>
+          <div class="faq-a">LOD3 (Level of Detail 3) adalah tingkat detail model 3D bangunan yang menampilkan elemen arsitektur seperti atap, dinding, jendela, pintu, dan fasad secara lebih lengkap dibandingkan LOD1 maupun LOD2.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class="help-fab" id="helpFab" onclick="openTutorial(true)" title="Tampilkan tutorial">
+    <svg class="icon"><use href="#i-help"/></svg>
+  </button>
+
+  <div class="tutorial-backdrop" id="tutorialBackdrop">
+    <div class="tutorial-card">
+      <div class="tutorial-topline">
+        <span class="tutorial-step-pill" id="tutStepPill">Langkah 1/6</span>
+        <button class="tutorial-skip" id="tutSkipBtn" onclick="closeTutorial()">Lewati Tutorial</button>
+      </div>
+      <div id="tutBody"></div>
+      <div class="tutorial-dots" id="tutDots"></div>
+      <div class="tutorial-nav">
+        <button class="tutorial-btn ghost" id="tutPrevBtn" onclick="prevTutorialStep()">
+          <svg class="icon" style="width:14px;height:14px"><use href="#i-arrow" transform="rotate(180 12 12)"/></svg>
+        </button>
+        <button class="tutorial-btn primary" id="tutNextBtn" onclick="nextTutorialStep()">Lanjut</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIwMmU4ZDNkNS04MTllLTRlMDQtYTBlZS0yOGQ4NjRjZTg0ZmQiLCJpZCI6NDMyODkyLCJzdWIiOiJyYWNoZWxtaXJlbmRhIiwiaXNzIjoiaHR0cHM6Ly9hcGkuY2VzaXVtLmNvbSIsImF1ZCI6InJhY2hlbG1pcmVuZGFfZGVmYXVsdCIsImlhdCI6MTc4NTMzODM5NH0.6tnuYfOG2w9vi2fl_cWp63a3ns5ZUmjW75ctSeIObSE','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI2NTMzZWViNS00ZTQ1LTQzN2EtOTEyMi1iZDE0ZDlmOWQ4NjgiLCJpZCI6NDAwNzA5LCJpYXQiOjE3NzMwNTIyNzd9.22KTqbL7TEhXZoCfIeitKeDKOCnR5Vv0ufdEFRvqzpY';
+
+    function toggleSidebar() {
+      document.getElementById('sidePanel').classList.toggle('active');
+      const pulse = document.getElementById('menuPulse');
+      if (pulse) pulse.remove();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tabName).classList.add('active');
+      document.querySelector('.tab-btn[data-tab="' + tabName + '"]').classList.add('active');
+    }
+
+    function toggleInfoPanel() {
+      document.getElementById('infoPanel').classList.toggle('collapsed');
+      document.getElementById('collapseToggle').classList.toggle('rotated');
+    }
+
+    function toggleTerm(el) {
+      const wasOpen = el.classList.contains('open');
+      document.querySelectorAll('.term-tip.open').forEach(t => t.classList.remove('open'));
+      if (!wasOpen) el.classList.add('open');
+    }
+    
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('.term-tip')) {
+        document.querySelectorAll('.term-tip.open').forEach(t => t.classList.remove('open'));
+      }
+      if (!e.target.closest('.search-container')) {
+        document.getElementById('searchResults').style.display = 'none';
+      }
+    });
+
+    let firstLoadDone = false;
+    function setLoading(visible, text) {
+      const overlay = document.getElementById('loadingOverlay');
+      if (!overlay) return;
+      if (text) document.getElementById('loadingText').innerHTML = text;
+      overlay.classList.toggle('hidden', !visible);
+
+      if (!visible && !firstLoadDone) {
+        firstLoadDone = true;
+        setTimeout(function() {
+          if (!localStorage.getItem('lod3_tutorial_seen')) openTutorial(false);
+        }, 900);
+      }
+    }
+
+    const modelsData = {
+      multi: { id: 5074004 },
+      m100:  { id: 5075499, accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI2NTMzZWViNS00ZTQ1LTQzN2EtOTEyMi1iZDE0ZDlmOWQ4NjgiLCJpZCI6NDAwNzA5LCJpYXQiOjE3NzMwNTIyNzd9.22KTqbL7TEhXZoCfIeitKeDKOCnR5Vv0ufdEFRvqzpY' },
+      m200:  { id: 5098477 }
+    };
+
+    const modelDefaults = {
+      multi: { x: -5.5, y: -28.5, z: -51.5, scale: 1.0 },
+      m100:  { x: -5.5, y: -28.5, z: -51.5, scale: 1.0 },
+      m200:  { x: -5.5, y: -28.5, z: -51.5, scale: 1.0 }
+    };
+
+    let currentModelType = null;
+    let viewer, currentTileset = null, initialCenter = null;
+    let clickMarker = null;
+
+    function autoAdjustForBasemap(basemapName) {
+      if (!currentTileset || !initialCenter) return;
+      document.getElementById('basemap-indicator').innerHTML = '<svg class="icon" style="width:11px;height:11px"><use href="#i-map"/></svg>Basemap: ' + basemapName;
+
+      const preset = modelDefaults[currentModelType] || { x: 0, y: 0, z: 0, scale: 1.0 };
+      document.getElementById('xOffset').value = preset.x;
+      document.getElementById('yOffset').value = preset.y;
+      document.getElementById('heightOffset').value = preset.z;
+      document.getElementById('scaleOffset').value = preset.scale;
+      updatePosition();
+    }
+
+    function createGrassData() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#374a2e';
+        ctx.fillRect(0, 0, 256, 256);
+        for(let i=0; i < 3000; i++) {
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(65, 87, 54, 0.7)' : 'rgba(42, 56, 35, 0.7)';
+            ctx.fillRect(Math.random() * 256, Math.random() * 256, Math.random() * 2 + 1, Math.random() * 4 + 1);
+        }
+        const dataUrl = canvas.toDataURL();
+        const dummyProvider = new Cesium.GridImageryProvider({ color: Cesium.Color.TRANSPARENT, backgroundColor: Cesium.Color.TRANSPARENT });
+        dummyProvider.requestImage = function(x, y, level, request) {
+            return new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(img); img.src = dataUrl; });
+        };
+        return { provider: dummyProvider, iconUrl: dataUrl };
+    }
+
+    async function initViewer() {
+      const defaultImageryViewModels = Cesium.createDefaultImageryProviderViewModels();
+      const grassData = createGrassData();
+      const grassFieldModel = new Cesium.ProviderViewModel({
+         name: 'Padang Rumput (Tekstur)',
+         iconUrl: grassData.iconUrl,
+         tooltip: 'Basemap dengan tekstur rumput natural untuk fokus presentasi',
+         creationFunction: function() { return grassData.provider; }
+      });
+      defaultImageryViewModels.push(grassFieldModel);
+
+      viewer = new Cesium.Viewer('cesiumContainer', {
+        imageryProviderViewModels: defaultImageryViewModels,
+        baseLayerPicker: true,
+        terrainShadows: Cesium.ShadowMode.DISABLED,
+        shadows: false, animation: false, timeline: false, infoBox: false, geocoder: false, homeButton: false, navigationHelpButton: false, sceneModePicker: false
+      });
+
+      viewer.scene.globe.depthTestAgainstTerrain = false;
+      viewer.scene.globe.enableLighting = false;
+      viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#374a2e');
+      viewer.clock.currentTime = Cesium.JulianDate.fromIso8601("2026-07-19T05:00:00Z");
+
+      setupObjectPicking();
+
+      setLoading(true, 'Memuat <b>globe & basemap</b>…');
+
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(106.65180, -6.23450, 1500),
+        orientation: { heading: Cesium.Math.toRadians(0.0), pitch: Cesium.Math.toRadians(-45.0) },
+        complete: function() { }
+      });
+
+      if (viewer.baseLayerPicker) {
+        const blpViewModel = viewer.baseLayerPicker.viewModel;
+        Cesium.knockout.getObservable(blpViewModel, 'selectedImagery').subscribe(function(selected) {
+          if (selected) autoAdjustForBasemap(selected.name);
+        });
+      }
+
+      loadModel('multi');
+    }
+
+    async function loadModel(type) {
+      if (currentTileset) { viewer.scene.primitives.remove(currentTileset); currentTileset = null; }
+      currentModelType = type;
+      closeObjectCard();
+      setLoading(true, 'Memuat <b>model 3D tiles</b>…');
+
+      document.getElementById('btn-multi').classList.remove('active');
+      document.getElementById('btn-100m').classList.remove('active');
+      document.getElementById('btn-200m').classList.remove('active');
+
+      if(type === 'multi') document.getElementById('btn-multi').classList.add('active');
+      if(type === 'm100') document.getElementById('btn-100m').classList.add('active');
+      if(type === 'm200') document.getElementById('btn-200m').classList.add('active');
+
+      const selectedData = modelsData[type];
+
+      try {
+        if (selectedData.accessToken) {
+          const resource = await Cesium.IonResource.fromAssetId(selectedData.id, { accessToken: selectedData.accessToken });
+          currentTileset = await Cesium.Cesium3DTileset.fromUrl(resource, { maximumScreenSpaceError: 32 });
+        } else {
+          currentTileset = await Cesium.Cesium3DTileset.fromIonAssetId(selectedData.id, { maximumScreenSpaceError: 32 });
+        }
+
+        currentTileset.customShader = new Cesium.CustomShader({ lightingModel: Cesium.LightingModel.UNLIT });
+
+        viewer.scene.primitives.add(currentTileset);
+        await currentTileset.readyPromise;
+
+        const clipDistance = currentTileset.boundingSphere.radius + 30.0;
+        currentTileset.clippingPlanes = new Cesium.ClippingPlaneCollection({
+          planes: [
+            new Cesium.ClippingPlane(new Cesium.Cartesian3( 1.0, 0.0, 0.0), -clipDistance),
+            new Cesium.ClippingPlane(new Cesium.Cartesian3(-1.0, 0.0, 0.0), -clipDistance),
+            new Cesium.ClippingPlane(new Cesium.Cartesian3( 0.0, 1.0, 0.0), -clipDistance),
+            new Cesium.ClippingPlane(new Cesium.Cartesian3( 0.0,-1.0, 0.0), -clipDistance)
+          ], edgeWidth: 1.0, edgeColor: Cesium.Color.RED
+        });
+
+        initialCenter = currentTileset.boundingSphere.center.clone();
+
+        if (viewer.baseLayerPicker) {
+            const currentBasemap = viewer.baseLayerPicker.viewModel.selectedImagery.name;
+            autoAdjustForBasemap(currentBasemap);
+        } else {
+            updatePosition();
+        }
+
+        viewer.zoomTo(currentTileset, new Cesium.HeadingPitchRange(0.0, -0.6, 800.0));
+      } catch (error) {
+        console.error("Gagal muat model:", error);
+        alert("Gagal load model '" + type + "' (asset ID " + selectedData.id + "):\n" + error.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function updatePosition() {
+      if (!currentTileset || !initialCenter) return;
+
+      const offsetX = parseFloat(document.getElementById('xOffset').value) || 0;
+      const offsetY = parseFloat(document.getElementById('yOffset').value) || 0;
+      const offsetZ = parseFloat(document.getElementById('heightOffset').value) || 0;
+      const scale   = parseFloat(document.getElementById('scaleOffset').value) || 1.0;
+
+      const toOrigin = Cesium.Matrix4.fromTranslation(Cesium.Cartesian3.negate(initialCenter, new Cesium.Cartesian3()));
+      const scaleMatrix = Cesium.Matrix4.fromUniformScale(scale);
+      const fromOrigin = Cesium.Matrix4.fromTranslation(initialCenter);
+
+      let scaleAroundCenter = new Cesium.Matrix4();
+      Cesium.Matrix4.multiply(fromOrigin, scaleMatrix, scaleAroundCenter);
+      Cesium.Matrix4.multiply(scaleAroundCenter, toOrigin, scaleAroundCenter);
+
+      const enuTransform = Cesium.Transforms.eastNorthUpToFixedFrame(initialCenter);
+      const localOffset = new Cesium.Cartesian3(offsetX, offsetY, offsetZ);
+
+      const newWorldPos = Cesium.Matrix4.multiplyByPoint(enuTransform, localOffset, new Cesium.Cartesian3());
+      const worldTranslationVector = Cesium.Cartesian3.subtract(newWorldPos, initialCenter, new Cesium.Cartesian3());
+      const translationMatrix = Cesium.Matrix4.fromTranslation(worldTranslationVector);
+
+      let finalMatrix = new Cesium.Matrix4();
+      Cesium.Matrix4.multiply(translationMatrix, scaleAroundCenter, finalMatrix);
+
+      currentTileset.modelMatrix = finalMatrix;
+
+      const btn = document.getElementById('updateBtn');
+      if (btn) { btn.classList.remove('pinged'); void btn.offsetWidth; btn.classList.add('pinged'); }
+    }
+
+    function getRmseValue(rowIndex, modelType) {
+      const tbody = document.querySelector('.rmse-table tbody');
+      const row = tbody ? tbody.rows[rowIndex] : null;
+      if (!row) return '—';
+      const colIndex = modelType === 'm100' ? 1 : modelType === 'm200' ? 2 : 3;
+      const input = row.cells[colIndex] ? row.cells[colIndex].querySelector('input') : null;
+      if (!input) return '—';
+      return input.value.trim() || input.placeholder || '—';
+    }
+
+    // --- DATA 274 RUKO PROMINENCE ---
+    const dataTitikRuko = [
+      [1,"Blok 38 G","Kosong","-",106.656352,-6.227838],[2,"Blok 38 G","Kosong","-",106.656405,-6.227834],[3,"Blok 38 G","PT Geozone Nusantara Solusindo","Corporate Office",106.656459,-6.227834],[4,"Blok 38 G","Orvibo Indonesia","Home Automation Company",106.656513,-6.227833],[5,"Blok 38 G","Kosong","-",106.656562,-6.227834],[6,"Blok 38 G","Kosong","-",106.656535,-6.227697],[7,"Blok 38 G","Kosong","-",106.656537,-6.22766],[8,"Blok 38 G","PT NEXUS PRIMA SENTOSA","Software Company",106.656522,-6.227613],[9,"Blok 38 G","Kosong","-",106.656518,-6.227568],[10,"Blok 38 G","Silverjoy Gift","Souvenir Store",106.656519,-6.22752],[11,"Blok 38 G","Silverjoy Gift","Souvenir Store",106.656515,-6.227482],[12,"Blok 38 G","Silverjoy Gift","Souvenir Store",106.656508,-6.22742],[13,"Blok 38 G","Silverjoy Gift","Souvenir Store",106.656508,-6.227391],[14,"Blok 38 G","Surya Bless","Electrical Products Wholesaler",106.656505,-6.227344],[15,"Blok 38 G","PRINT46","Digital Printing Service",106.656495,-6.227303],[16,"Blok 38 G","Kosong","-",106.656493,-6.227253],[17,"Blok 38 G","Kosong","-",106.656492,-6.227204],[18,"Blok 38 G","PT. Duta Surya Permata","Industry Equipment Supplier",106.656488,-6.227164],[19,"Blok 38 G","Kosong","-",106.656486,-6.227111],[20,"Blok 38 G","Kosong","-",106.656491,-6.227068],[21,"Blok 38 G","Kosong","-",106.656481,-6.227029],[22,"Blok 38 G","Kosong","-",106.656467,-6.226984],[23,"Blok 38 G","Kosong","-",106.656468,-6.226931],[24,"Blok 38 G","Dihardja Software: Digital App & AI Developer Indonesia","Software Company",106.656471,-6.226892],[25,"Blok 38 G","Chapter Three Coffee","Coffee Shop",106.65649,-6.226778],[26,"Blok 38 G","Kosong","-",106.656453,-6.22678],[27,"Blok 38 G","Kosong","-",106.656413,-6.226785],[28,"Blok 38 G","Kosong","-",106.656366,-6.22678],[29,"Blok 38 G","Markas Vapers Vape Store Alam Sutera","Vaporizer Store",106.65632,-6.226784],[30,"Blok 38 G","Kosong","-",106.656279,-6.226791],[31,"Blok 38 G","PT Gerbang Perkasa Abadi","Office Equipment Supplier",106.656301,-6.226902],[32,"Blok 38 G","Cooler City Alam Sutra","Ice Cream Shop",106.656315,-6.22695],[33,"Blok 38 G","RE/MAX Ventura Alam Sutera","Real Estate Agency",106.656323,-6.226997],[34,"Blok 38 G","Kosong","-",106.656327,-6.227033],[35,"Blok 38 G","Kosong","-",106.656329,-6.227083],[36,"Blok 38 G","Swiss German University Cyber Security Lab","Private University",106.656323,-6.227125],[37,"Blok 38 G","Kosong","-",106.65633,-6.227164],[38,"Blok 38 G","Confiantenue (Sewa Gaun)","Dress and Tuxedo Rental Service",106.65634,-6.227212],[39,"Blok 38 G","PT Triton Kencana Tirta","Corporate Office",106.656347,-6.227257],[40,"Blok 38 G","Kosong","-",106.656354,-6.227307],[41,"Blok 38 G","Kosong","-",106.656355,-6.22735],[42,"Blok 38 G","Kosong","-",106.656351,-6.227389],[43,"Blok 38 G","Kosong","-",106.656347,-6.227438],[44,"Blok 38 G","Kosong","-",106.656359,-6.227492],[45,"Blok 38 G","PT. TERRA NUSANTARA GEOSURVEY","Corporate Office",106.656368,-6.227529],[46,"Blok 38 G","PT. TERRA NUSANTARA GEOSURVEY","Corporate Office",106.65637,-6.22758],[47,"Blok 38 G","PT. TERRA NUSANTARA GEOSURVEY","Corporate Office",106.656368,-6.227621],[48,"Blok 38 G","PT General Technology Indonesia","Corporate Office",106.656368,-6.227673],[49,"Blok 38 G","Kosong","-",106.65638,-6.227709],[50,"Blok 38 F","Aroma Serpong -Alsut","Restaurant",106.656721,-6.226801],[51,"Blok 38 F","Tante Rambut Roll","Cookie Shop",106.656762,-6.226805],[52,"Blok 38 F","Kosong","-",106.656821,-6.226792],[53,"Blok 38 F","Kosong","-",106.656858,-6.226794],[54,"Blok 38 F","Kosong","-",106.656904,-6.22679],[55,"Blok 38 F","Home style","Interiror Architect Office",106.656953,-6.226787],[56,"Blok 38 F","PT Bumi Pesona Citra Agung","Corporate Office",106.656758,-6.226868],[57,"Blok 38 F","Kosong","-",106.656769,-6.22691],[58,"Blok 38 F","Kosong","-",106.656769,-6.226953],[59,"Blok 38 F","Kosong","-",106.656776,-6.226995],[60,"Blok 38 F","PT. MULTI PRIMA SINERG","Corporate Office",106.656781,-6.227044],[61,"Blok 38 F","Suttl Matcha","Coffe Shop",106.65679,-6.227088],[62,"Blok 38 F","Kosong","-",106.656789,-6.227133],[63,"Blok 38 F","Kosong","-",106.656797,-6.227181],[64,"Blok 38 F","JNE PROMINENCE TGR","Shipping Service",106.656793,-6.227234],[65,"Blok 38 F","BenBakesIt","Dessert Shop",106.656801,-6.227273],[66,"Blok 38 F","Kosong","-",106.656802,-6.227313],[67,"Blok 38 F","Kosong","-",106.656802,-6.227359],[68,"Blok 38 F","Kosong","-",106.656804,-6.227399],[69,"Blok 38 F","Kosong","-",106.656802,-6.227452],[70,"Blok 38 F","Gudang STB","Warehouse",106.656808,-6.227491],[71,"Blok 38 F","Kosong","-",106.656812,-6.227539],[72,"Blok 38 F","Kosong","-",106.656816,-6.227589],[73,"Blok 38 F","PT META CITRA INTERNASIONAL","Corporate Office",106.656819,-6.227635],[74,"Blok 38 F","Kosong","-",106.656816,-6.227672],[75,"Blok 38 F","PT Sembilan-Sembilan Persen Solusi","Jasa Pembuatan Website Profesional",106.656824,-6.227724],[76,"Blok 38 F","Harapan Mega Jaya Group","Warehouse",106.65683,-6.227767],[77,"Blok 38 F","Go Pet House","Pet Store",106.656837,-6.227809],[78,"Blok 38 F","PT. PERDANA GLOBAL NIAGA","Medical Equipment Service",106.656842,-6.227852],[79,"Blok 38 F","Cerita Jiwa Training Center","Training Center",106.65685,-6.227901],[80,"Blok 38 F","PT Goodfarm Chemical Indonesia","Agrochemicals Supplier",106.65699,-6.227893],[81,"Blok 38 F","Albizia C26","Houxing Compelx",106.656996,-6.227855],[82,"Blok 38 F","PT. AIRNET TEKNOLOGI BERLIAN","Corporate Office",106.656974,-6.2278],[83,"Blok 38 F","Hadiprana Art Class Alam Sutera","Art School",106.656964,-6.227759],[84,"Blok 38 F","PT BTM INDONESIA","Construction Company",106.656963,-6.227711],[85,"Blok 38 F","Kosong","-",106.656965,-6.227662],[86,"Blok 38 F","Kosong","-",106.656965,-6.227624],[87,"Blok 38 F","Kosong","-",106.656938,-6.22758],[88,"Blok 38 F","Javaesthetic Head Quarter","Corporate Office",106.656941,-6.227534],[89,"Blok 38 F","Kosong","-",106.656932,-6.227497],[90,"Blok 38 F","Kosong","-",106.656929,-6.227436],[91,"Blok 38 F","Gombal Kopi","Coffee Shop",106.656919,-6.227397],[92,"Blok 38 F","Kantin Prominence - STAR 16","Restaurant",106.656924,-6.227346],[93,"Blok 38 F","Kosong","-",106.656921,-6.227305],[94,"Blok 38 F","Warteg Kharisma Bahari Suka Rasa","Restaurant",106.656908,-6.227257],[95,"Blok 38 F","Kosong","-",106.656907,-6.227218],[96,"Blok 38 F","PT Kualita Adara Karya","Corporate Office",106.656904,-6.227168],[97,"Blok 38 F","PT Sentra Karya Mandiri","Home Builder",106.656899,-6.227122],[98,"Blok 38 F","Kosong","-",106.656927,-6.227077],[99,"Blok 38 F","Kosong","-",106.65692,-6.227034],[100,"Blok 38 F","PT.ANANTAGRAHA PRIMAPERKASA","Corporate Office",106.656917,-6.226988],[101,"Blok 38 F","Kosong","-",106.656924,-6.226952],[102,"Blok 38 F","Ayam Bumbu Kuning by Timur Rasa","Restaurant",106.656908,-6.226901],[103,"Blok 38 F","PT Mata Fame Technology","Corporate Office",106.656924,-6.226852],[104,"Blok 38 F","Kosong","-",106.65683,-6.228033],[105,"Blok 38 F","Klinik Doctor House","Health Consultant",106.656872,-6.22803],[106,"Blok 38 F","Kosong","-",106.656918,-6.228031],[107,"Blok 38 F","Kosong","-",106.656995,-6.228027],[108,"Blok 38 F","PT Anantagraha Jaya Propertindo","Corporate Office",106.65704,-6.22803],[109,"Blok 38 E","Kosong","-",106.657286,-6.22814],[110,"Blok 38 E","P.T. INVE Indonesia","Corporate Office",106.657321,-6.228137],[111,"Blok 38 E","Kosong","-",106.657368,-6.228132],[112,"Blok 38 E","Kosong","-",106.657403,-6.228132],[113,"Blok 38 E","Indomaret Prominence Alam Sutra","Convenience Store",106.657452,-6.228128],[114,"Blok 38 E","PT. SAPTA MAKMUR PROPERTY","Corporate Office",106.657509,-6.228133],[115,"Blok 38 E","Kosong","-",106.657314,-6.227996],[116,"Blok 38 E","Kosong","-",106.657301,-6.227966],[117,"Blok 38 E","Kosong","-",106.657293,-6.227903],[118,"Blok 38 E","Kosong","-",106.657294,-6.227858],[119,"Blok 38 E","Kosong","-",106.657291,-6.227819],[120,"Blok 38 E","Kosong","-",106.657471,-6.227986],[121,"Blok 38 E","Kosong","-",106.657464,-6.227959],[122,"Blok 38 E","Warung Bu Kris","Javanese Restaurant",106.657466,-6.227906],[123,"Blok 38 E","Warung Bu Kris","Javanese Restaurant",106.657463,-6.227861],[124,"Blok 38 E","PT. Banyu Telaga Mas","Gold Mining Company",106.657444,-6.227813],[125,"Blok 38 E","Kosong","-",106.657284,-6.227784],[126,"Blok 38 E","Lumina Flexo Plate","Manufacture",106.657447,-6.22777],[127,"Blok 38 E","Kosong","-",106.657285,-6.227739],[128,"Blok 38 E","Kosong","-",106.657434,-6.227721],[129,"Blok 38 E","Kosong","-",106.657277,-6.227683],[130,"Blok 38 E","Bakmi Ayam AG Alam Sutera (Halal)","Noodle Shop",106.65744,-6.22767],[131,"Blok 38 E","Kosong","-",106.657271,-6.22764],[132,"Blok 38 E","Kosong","-",106.657432,-6.227629],[133,"Blok 38 E","Kosong","-",106.657264,-6.227594],[134,"Blok 38 E","Sun & Butter Coffee - Alam Sutera","Coffee Shop",106.657427,-6.227585],[135,"Blok 38 E","Kosong","-",106.657269,-6.227557],[136,"Blok 38 E","CV. Pesona Abadi Sentosa","Beauty Suppy Store",106.657419,-6.227551],[137,"Blok 38 E","Kosong","-",106.657266,-6.22751],[138,"Blok 38 E","Kosong","-",106.657417,-6.227503],[139,"Blok 38 E","Kosong","-",106.657267,-6.227462],[140,"Blok 38 E","Kosong","-",106.657401,-6.227452],[141,"Blok 38 E","Kosong","-",106.657259,-6.227414],[142,"Blok 38 E","PT. Auto Andala Sejahtera","Corporate Office",106.657405,-6.227407],[143,"Blok 38 E","Kosong","-",106.657271,-6.227374],[144,"Blok 38 E","ALBAND - Alam Sutera","Store",106.65741,-6.227356],[145,"Blok 38 E","Kosong","-",106.657253,-6.227325],[146,"Blok 38 E","Kosong","-",106.657405,-6.227315],[147,"Blok 38 E","Kosong","-",106.657253,-6.227282],[148,"Blok 38 E","PT Vinsen Vapor Indo Pratama","Vaporizer Store",106.657394,-6.227267],[149,"Blok 38 E","Kosong","-",106.657255,-6.227229],[150,"Blok 38 E","Joylicious Cakes & studio","Cake Shop",106.657394,-6.227225],[151,"Blok 38 E","Kosong","-",106.657255,-6.227193],[152,"Blok 38 E","PT APBA, Ruko Prominence Blok 38F No.17 Alam Sutera","Corporate Office",106.657385,-6.227188],[153,"Blok 38 E","Kosong","-",106.657245,-6.227142],[154,"Blok 38 E","Kosong","-",106.657381,-6.227133],[155,"Blok 38 E","Kosong","-",106.657242,-6.227102],[156,"Blok 38 E","Kosong","-",106.657371,-6.227085],[157,"Blok 38 E","PT.Harapan Dinamika Berjaya","Corporate Office",106.657241,-6.227054],[158,"Blok 38 E","Kosong","-",106.657374,-6.227047],[159,"Blok 38 E","Kosong","-",106.657245,-6.227009],[160,"Blok 38 E","Kosong","-",106.65737,-6.226996],[161,"Blok 38 E","Kosong","-",106.657232,-6.226968],[162,"Blok 38 E","PT Etong Chemical Indonesia","Corporate Office",106.657367,-6.226953],[163,"Blok 38 E","Kosong","-",106.657241,-6.226921],[164,"Blok 38 E","Kosong","-",106.657348,-6.226906],[165,"Blok 38 E","PT Fajar Anugerah Semesta (FAS)Prominence","Corporate Office",106.657164,-6.226725],[166,"Blok 38 E","Kosong","-",106.657212,-6.226734],[167,"Blok 38 E","Kosong","-",106.657271,-6.226728],[168,"Blok 38 E","Kosong","-",106.657319,-6.226727],[169,"Blok 38 E","Pupa Center","Non Profit Organization",106.657367,-6.226721],[170,"Blok 38 E","Kopi Molo Alam Sutera","Coffee Shop",106.657409,-6.226725],[171,"Blok 38 D","Kadomas Aviasindo","Aircraft Supply Store",106.657606,-6.22668],[172,"Blok 38 D","CV Lancar Sejati","Corporate Office",106.657652,-6.226676],[173,"Blok 38 D","Kosong","-",106.657707,-6.226673],[174,"Blok 38 D","Bonanza - ALSUT","Butcher Shop",106.657751,-6.226672],[175,"Blok 38 D","Kosong","-",106.657802,-6.226666],[176,"Blok 38 D","Kosong","-",106.657836,-6.226667],[177,"Blok 38 D","PT Sysdata Solusi Digital","Corporate Office",106.657628,-6.22679],[178,"Blok 38 D","Customs Trade Academy","Training Center",106.657835,-6.226786],[179,"Blok 38 D","Kosong","-",106.657635,-6.226838],[180,"Blok 38 D","RPM Consult Alam Sutera","Corporate Office",106.657838,-6.226839],[181,"Blok 38 D","PT. SPLASH CAHAYA","Corporate Office",106.657646,-6.22689],[182,"Blok 38 D","Kosong","-",106.657842,-6.226881],[183,"Blok 38 D","Jojo's Tour","Tour Agency",106.657846,-6.226913],[184,"Blok 38 D","PT Indo Cipta Estetika","Beauty Product Supplier",106.657651,-6.22693],[185,"Blok 38 D","PT. Mizeca Pembangunan","Real Estate Developer",106.657659,-6.22697],[186,"Blok 38 D","Kosong","-",106.657831,-6.226962],[187,"Blok 38 D","Kantor NUTRIFOOD TANGERANG","Corporate Office",106.657659,-6.227015],[188,"Blok 38 D","Kosong","-",106.657852,-6.227011],[189,"Blok 38 D","Kosong","-",106.65766,-6.227062],[190,"Blok 38 D","Kosong","-",106.657843,-6.22706],[191,"Blok 38 D","Grosir Elektronik","Electronics Store",106.65766,-6.227121],[192,"Blok 38 D","Kosong","-",106.657855,-6.227112],[193,"Blok 38 D","JNSC Shop","Warehouse",106.657679,-6.227167],[194,"Blok 38 D","Distributor haideo deodorant spray","Cosmetics Store",106.65785,-6.227147],[195,"Blok 38 D","Kosong","-",106.657679,-6.227199],[196,"Blok 38 D","Kosong","-",106.657845,-6.227184],[197,"Blok 38 D","Jenessca Shop","Cell Phone Store",106.657689,-6.227244],[198,"Blok 38 D","Kosong","-",106.657865,-6.227239],[199,"Blok 38 D","PT Gericke Indonesia Powder Solutions","Corporate Office",106.657697,-6.227286],[200,"Blok 38 D","Wisma asia","Corporate Office",106.657873,-6.227275],[201,"Blok 38 D","Kosong","-",106.657693,-6.227336],[202,"Blok 38 D","PT. LIGHT TRITUNGGAL ABADI","Distribution Service",106.657872,-6.227324],[203,"Blok 38 D","Kosong","-",106.657702,-6.227373],[204,"Blok 38 D","PT. LIGHT TRITUNGGAL ABADI","Distribution Service",106.657871,-6.227373],[205,"Blok 38 D","Kosong","-",106.657699,-6.227429],[206,"Blok 38 D","Notaris Alvin Kusuma Putra S.H, M.Kn","Notary Public",106.65788,-6.227418],[207,"Blok 38 D","Ayam Paduka Ruko Prominence","Restaurant",106.657697,-6.227475],[208,"Blok 38 D","Movinite Official (PT Sapta Tara Buana)","Corporate Office",106.657876,-6.227462],[209,"Blok 38 D","Pempek Warisan by Elia Food (Tangerang)","Pempek Restaurant",106.657697,-6.22752],[210,"Blok 38 D","PT Rasa Mewah Indonesia","Restaurant",106.65788,-6.227507],[211,"Blok 38 D","Beauty by Siena Wong: Sulam Alis & Plasma Lift","Beauty Salon",106.657709,-6.227566],[212,"Blok 38 D","Salty Sam","Chicken Restaurant",106.657885,-6.227556],[213,"Blok 38 D","Kosong","-",106.657716,-6.227616],[214,"Blok 38 D","Kosong","-",106.657889,-6.22761],[215,"Blok 38 D","Kosong","-",106.657709,-6.227653],[216,"Blok 38 D","Distributor Alat Laboratorium | PT. Labquip Indoprima","Laboratory Equipment Supplier",106.657894,-6.227645],[217,"Blok 38 D","Kosong","-",106.65774,-6.227698],[218,"Blok 38 D","PT. Sankara Tata Energi","HVAC Contractor",106.6579,-6.227691],[219,"Blok 38 D","Smart Blessing Teams Agency / SBT MSIG LIFE","Corporate Office",106.657747,-6.227742],[220,"Blok 38 D","Kosong","-",106.657898,-6.227735],[221,"Blok 38 D","Smart Blessing Teams Agency / SBT MSIG LIFE","Corporate Office",106.65776,-6.227783],[222,"Blok 38 D","Kosong","-",106.65791,-6.227775],[223,"Blok 38 D","Apotek Nanda","Pharmacy",106.657767,-6.227837],[224,"Blok 38 D","Kosong","-",106.657918,-6.227827],[225,"Blok 38 D","PT. Nata Solusindo","Store",106.657757,-6.22788],[226,"Blok 38 D","Kosong","-",106.657924,-6.227868],[227,"Blok 38 D","PT. Nata Solusindo","Store",106.657762,-6.227922],[228,"Blok 38 D","Kosong","-",106.657922,-6.227917],[229,"Blok 38 D","Ray White Prominence Alam Sutera","Real Estate Agency",106.657764,-6.227968],[230,"Blok 38 D","Kosong","-",106.657904,-6.22796],[231,"Blok 38 D","OFFICE PROMINANCE BLOK 38D NO.8","Corporate Office",106.657778,-6.228013],[232,"Blok 38 D","BAIC JHL","Auto Repair Shop",106.657924,-6.228002],[233,"Blok 38 D","PT. Nata Solusindo","Store",106.657777,-6.228061],[234,"Blok 38 D","ARVENTIS MEGA INDONESIA, PT","Cleaning Products Supplier",106.657932,-6.228049],[235,"Blok 38 D","Moon Fleurs","Florist",106.657749,-6.228193],[236,"Blok 38 D","Moon Fleurs","Florist",106.657796,-6.22819],[237,"Blok 38 D","Kosong","-",106.657857,-6.228181],[238,"Blok 38 D","PT WIKA Instruments Indonesia","Instrumentation Engineer",106.657924,-6.228172],[239,"Blok 38 D","Warteg Bumi Bahari Alam Sutera","Indonesian Restaurant",106.657967,-6.228178],[240,"Blok 38 H","DE JURE ADVOCATES","Legal Services",106.655967,-6.226932],[241,"Blok 38 H","Kosong","-",106.655966,-6.226876],[242,"Blok 38 H","SGU Information Technology Lab","University Lab Room",106.655958,-6.226843],[243,"Blok 38 H","PT. Neo Galenika Global","Importer",106.655951,-6.226796],[244,"Blok 38 H","Amor Solusindo","Corporate Office",106.655944,-6.226739],[245,"Blok 38 H","Amor Solusindo","Corporate Office",106.655939,-6.226703],[246,"Blok 38 H","Kosong","-",106.65594,-6.226659],[247,"Blok 38 H","EDEN Office","Corporate Office",106.655937,-6.22662],[248,"Blok 38 H","Kosong","-",106.655925,-6.226564],[249,"Blok 38 H","Property Cuan | Residential and Commercial Property Agent","Real Estate Agent",106.655927,-6.226522],[250,"Blok 38 H","Property Cuan | Residential and Commercial Property Agent","Real Estate Agent",106.655924,-6.226487],[251,"Blok 38 H","Property Cuan | Residential and Commercial Property Agent","Real Estate Agent",106.655927,-6.226458],[252,"Blok 38 H","Property Cuan | Residential and Commercial Property Agent","Real Estate Agent",106.655918,-6.226423],[253,"Blok 38 H","SGU WORKSHOP","University",106.655913,-6.226382],[254,"Blok 38 H","Kosong","-",106.655913,-6.226341],[255,"Blok 38 H","3idea.id","Distribution Service",106.655918,-6.226288],[256,"Blok 38 H","Lit & Co Law Firm (Tangerang Office)","Law Firm",106.655912,-6.22624],[257,"Blok 38 H","Lit & Co Law Firm (Tangerang Office)","Law Firm",106.655914,-6.226197],[258,"Blok 38 H","Lit & Co Law Firm (Tangerang Office)","Law Firm",106.655915,-6.226153],[259,"Blok 38 H","Kosong","-",106.655908,-6.226114],[260,"Blok 38 H","Kosong","-",106.655896,-6.226061],[261,"Blok 38 H","PT. ANUGERAH INDONESIA RESOURCES","Corporate Office",106.655902,-6.226028],[262,"Blok 38 H","PT. ANUGERAH INDONESIA RESOURCES","Corporate Office",106.655896,-6.225974],[263,"Blok 38 H","Kosong","-",106.655888,-6.225936],[264,"Blok 38 H","Kosong","-",106.655886,-6.225888],[265,"Blok 38 H","Kosong","-",106.655887,-6.225845],[266,"Blok 38 H","PT Pretzelindo Sukses Pratama (PSP)","Warehouse",106.65588,-6.2258],[267,"Blok 38 H","Generali ALLRISE Alam Sutera","Corporate Office",106.655877,-6.225754],[268,"Blok 38 H","Coco Bar - Sunpride","Juice Shop",106.655827,-6.225687],[269,"Blok 38 H","PT. Sewu Segar Nusantara (Sales Office)","Fruit Wholesaler",106.655815,-6.225615],[270,"Blok 38 H","PT. Sinergi Prakarsa Utama","Software Company",106.655908,-6.226114],[271,"Blok 38 E","Galileo Tours & Travel","Tour Agency",106.657202,-6.226827],[272,"Blok 38 E","PT. BERJAYA ENERGI METALINDO","Corporate Office",106.657207,-6.226875],[273,"Blok 38 E","PT Totalfire Indonesia","Corporate Office",106.657363,-6.226817],[274,"Blok 38 E","Sekolah mengemudi Pinang Besa Dreving Course","Driving School",106.657368,-6.226859]
+    ];
+
+    function openObjectCard(screenPos, rukoData = null) {
+      const titleEl = document.getElementById('ocTitle');
+      const namaEl = document.getElementById('ocNamaToko');
+      const jenisEl = document.getElementById('ocJenisToko');
+      const blokEl = document.getElementById('ocBlok');
+      const idEl = document.getElementById('ocIDRuko');
+
+      if (rukoData) {
+        titleEl.textContent = 'Informasi Ruko';
+        titleEl.style.color = '#fff';
+        
+        namaEl.textContent = rukoData.nama || 'Kosong / Belum Terdata';
+        namaEl.style.color = 'var(--accent-cyan)';
+        
+        jenisEl.textContent = rukoData.jenis || '—';
+        blokEl.textContent = rukoData.blok || '—';
+        idEl.textContent = rukoData.id || '—';
+
+        document.getElementById('ocHorizontal').textContent = getRmseValue(0, currentModelType);
+        document.getElementById('ocVertikal').textContent = getRmseValue(1, currentModelType);
+        document.getElementById('ocRelatif').textContent = getRmseValue(2, currentModelType);
+      } else {
+        titleEl.textContent = 'Bukan Ruko Prominence';
+        titleEl.style.color = '#ef4444';
+        namaEl.textContent = 'Di luar area analisis';
+        namaEl.style.color = 'var(--text-faint)';
+        jenisEl.textContent = '—';
+        blokEl.textContent = '—';
+        idEl.textContent = '—';
+        
+        document.getElementById('ocHorizontal').textContent = '—';
+        document.getElementById('ocVertikal').textContent = '—';
+        document.getElementById('ocRelatif').textContent = '—';
+      }
+
+      const card = document.getElementById('objectCard');
+      const margin = 16;
+      const cw = card.offsetWidth || 264;
+      const ch = card.offsetHeight || 280;
+
+      let left = screenPos.x + 18;
+      let top = screenPos.y - 24;
+      if (left + cw + margin > window.innerWidth) left = screenPos.x - cw - 18;
+      if (left < margin) left = margin;
+      if (top + ch + margin > window.innerHeight) top = window.innerHeight - ch - margin;
+      if (top < margin) top = margin;
+
+      card.style.left = left + 'px';
+      card.style.top = top + 'px';
+      card.classList.add('active');
+    }
+
+    function closeObjectCard() {
+      const card = document.getElementById('objectCard');
+      if (card) card.classList.remove('active');
+      
+      if (clickMarker) {
+        viewer.entities.remove(clickMarker);
+        clickMarker = null;
+      }
+
+      if (isMeasuring || measureEntity) {
+         isMeasuring = false;
+         measureClicks = [];
+         if (measureEntity) { viewer.entities.remove(measureEntity); measureEntity = null; }
+         
+         const btn = document.getElementById('btnMeasure');
+         if(btn) {
+           btn.style.background = 'rgba(167,139,250,0.15)';
+           btn.style.color = 'var(--accent-violet)';
+           btn.innerHTML = '<svg class="icon" style="width:13px;height:13px"><use href="#i-ruler"/></svg>Alat Ukur 3D (Ruler)';
+         }
+         const resultDiv = document.getElementById('measureResult');
+         if(resultDiv) resultDiv.style.display = 'none';
+      }
+    }
+
+    function viewObjectDetail() {
+      closeObjectCard();
+      document.getElementById('sidePanel').classList.add('active');
+      const pulse = document.getElementById('menuPulse');
+      if (pulse) pulse.remove();
+      switchTab('analisis');
+    }
+
+    let isMeasuring = false;
+    let measureClicks = [];
+    let measureEntity = null;
+
+    function toggleMeasurement() {
+      isMeasuring = !isMeasuring;
+      const btn = document.getElementById('btnMeasure');
+      const resultDiv = document.getElementById('measureResult');
+      
+      if (isMeasuring) {
+        btn.style.background = 'var(--accent-fuchsia)';
+        btn.style.color = '#fff';
+        btn.innerHTML = 'Klik Titik 1 pada Model...';
+        resultDiv.style.display = 'block';
+        document.getElementById('measureDistance').textContent = 'Menunggu klik...';
+        measureClicks = [];
+        if (measureEntity) { viewer.entities.remove(measureEntity); measureEntity = null; }
+      } else {
+        btn.style.background = 'rgba(167,139,250,0.15)';
+        btn.style.color = 'var(--accent-violet)';
+        btn.innerHTML = '<svg class="icon" style="width:13px;height:13px"><use href="#i-ruler"/></svg>Alat Ukur 3D (Ruler)';
+        resultDiv.style.display = 'none';
+        measureClicks = [];
+        if (measureEntity) { viewer.entities.remove(measureEntity); measureEntity = null; }
+      }
+    }
+
+    function setupObjectPicking() {
+      const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+      handler.setInputAction(function(click) {
+        if (!currentTileset) return;
+
+        if (isMeasuring) {
+          let worldPos = null;
+          if (viewer.scene.pickPositionSupported) {
+            worldPos = viewer.scene.pickPosition(click.position);
+          }
+          if (worldPos) {
+            measureClicks.push(worldPos);
+            if (measureClicks.length === 1) {
+               document.getElementById('btnMeasure').innerHTML = 'Klik Titik 2...';
+               document.getElementById('measureDistance').textContent = 'Titik 1 tersimpan';
+            } else if (measureClicks.length === 2) {
+               const distance = Cesium.Cartesian3.distance(measureClicks[0], measureClicks[1]);
+               document.getElementById('measureDistance').textContent = distance.toFixed(3) + ' Meter';
+               
+               measureEntity = viewer.entities.add({
+                 polyline: {
+                   positions: [measureClicks[0], measureClicks[1]],
+                   width: 4,
+                   material: new Cesium.PolylineDashMaterialProperty({
+                     color: Cesium.Color.YELLOW,
+                     dashLength: 8.0
+                   }),
+                   depthFailMaterial: new Cesium.PolylineDashMaterialProperty({
+                     color: Cesium.Color.YELLOW.withAlpha(0.5),
+                     dashLength: 8.0
+                   })
+                 }
+               });
+               document.getElementById('btnMeasure').innerHTML = '<svg class="icon" style="width:13px;height:13px"><use href="#i-rotate"/></svg>Reset Ukuran';
+               isMeasuring = false; 
+            }
+          }
+          return; 
+        }
+
+        const picked = viewer.scene.pick(click.position);
+        const belongsToModel = Cesium.defined(picked) && (
+          picked.primitive === currentTileset ||
+          picked.tileset === currentTileset ||
+          typeof picked.getPropertyIds === 'function'
+        );
+
+        if (!belongsToModel) { closeObjectCard(); return; }
+
+        let worldPos = null;
+        let selectedRuko = null; 
+
+        if (viewer.scene.pickPositionSupported) {
+          worldPos = viewer.scene.pickPosition(click.position);
+        }
+
+        if (clickMarker) {
+          viewer.entities.remove(clickMarker);
+          clickMarker = null;
+        }
+
+        if (worldPos) {
+           clickMarker = viewer.entities.add({
+             position: worldPos,
+             point: {
+               pixelSize: 14,
+               color: Cesium.Color.fromCssColorString('#f472b6'),
+               outlineColor: Cesium.Color.WHITE,
+               outlineWidth: 2,
+               disableDepthTestDistance: Number.POSITIVE_INFINITY 
+             }
+           });
+
+           const cartographic = Cesium.Cartographic.fromCartesian(worldPos);
+           const lon = Cesium.Math.toDegrees(cartographic.longitude);
+           const lat = Cesium.Math.toDegrees(cartographic.latitude);
+           
+           const radiusToleransi = 0.00025; 
+           
+           for (let i = 0; i < dataTitikRuko.length; i++) {
+             const ruko = dataTitikRuko[i];
+             const rLon = ruko[4]; 
+             const rLat = ruko[5]; 
+             
+             const jarak = Math.sqrt(Math.pow(lon - rLon, 2) + Math.pow(lat - rLat, 2));
+             
+             if (jarak < radiusToleransi) {
+               selectedRuko = {
+                 id: ruko[0],
+                 blok: ruko[1],
+                 nama: ruko[2],
+                 jenis: ruko[3]
+               };
+               break; 
+             }
+           }
+        }
+
+        openObjectCard(click.position, selectedRuko);
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    }
+
+    // ============ LOGIKA PENCARIAN CERDAS ============
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+
+    searchInput.addEventListener('input', function(e) {
+      const val = e.target.value.toLowerCase().trim();
+      const valKompak = val.replace(/\s+/g, '');
+      searchResults.innerHTML = '';
+      
+      if (!val) {
+        searchResults.style.display = 'none';
+        return;
+      }
+
+      const matched = dataTitikRuko.filter(r => {
+         const id = String(r[0]).toLowerCase();
+         const blok = String(r[1]).toLowerCase();
+         const nama = String(r[2]).toLowerCase();
+         const jenis = String(r[3]).toLowerCase();
+         const blokKompak = blok.replace(/\s+/g, '');
+         
+         return id.includes(val) || 
+                blok.includes(val) || 
+                blokKompak.includes(valKompak) ||
+                nama.includes(val) || 
+                jenis.includes(val);
+      }).slice(0, 10); 
+
+      if (matched.length > 0) {
+         searchResults.style.display = 'block';
+         matched.forEach(r => {
+           const div = document.createElement('div');
+           div.className = 'search-item';
+           const title = r[2] !== 'Kosong' ? r[2] : `${r[1]} (Kosong)`;
+           div.innerHTML = `<b>${title}</b><small>Blok: ${r[1]} • ID: ${r[0]} • ${r[3]}</small>`;
+           div.onclick = () => selectSearchResult(r);
+           searchResults.appendChild(div);
+         });
+      } else {
+         searchResults.style.display = 'block';
+         searchResults.innerHTML = '<div class="search-item"><small>Ruko tidak ditemukan</small></div>';
+      }
+    });
+
+    function selectSearchResult(ruko) {
+       searchInput.value = ruko[2] !== 'Kosong' ? ruko[2] : ruko[1] + ' (Kosong)';
+       searchResults.style.display = 'none';
+
+       const rLon = ruko[4];
+       const rLat = ruko[5];
+       const markerPos = Cesium.Cartesian3.fromDegrees(rLon, rLat, 15);
+
+       if (clickMarker) {
+         viewer.entities.remove(clickMarker);
+       }
+       clickMarker = viewer.entities.add({
+         position: markerPos,
+         point: {
+           pixelSize: 18,
+           color: Cesium.Color.fromCssColorString('#f472b6'),
+           outlineColor: Cesium.Color.WHITE,
+           outlineWidth: 3,
+           disableDepthTestDistance: Number.POSITIVE_INFINITY
+         }
+       });
+
+       const selectedRuko = { id: ruko[0], blok: ruko[1], nama: ruko[2], jenis: ruko[3] };
+       const screenPos = { x: window.innerWidth / 2 - 132, y: window.innerHeight / 2 - 60 };
+       
+       openObjectCard(screenPos, selectedRuko);
+
+       viewer.camera.flyTo({
+         destination: Cesium.Cartesian3.fromDegrees(rLon, rLat, 130), 
+         orientation: {
+           heading: viewer.camera.heading,
+           pitch: Cesium.Math.toRadians(-65.0),
+           roll: 0.0
+         },
+         duration: 1.8 
+       });
+    }
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeObjectCard();
+    });
+
+    // ============ TUTORIAL ONBOARDING ============
+    const tutorialSteps = [
+      {
+        icon: 'i-sparkle',
+        title: 'Selamat Datang di Visualisasi Web 3D',
+        body: '<p>Halaman ini menampilkan <b>model 3D interaktif</b> kawasan bangunan ruko, hasil pemodelan dari foto udara drone (UAV). Model bisa dijelajahi langsung lewat browser tanpa perlu instalasi aplikasi tambahan.</p><p>Tutorial singkat ini akan memandu cara menggunakan tampilan dan panel yang tersedia.</p>'
+      },
+      {
+        icon: 'i-drag',
+        title: 'Cara Menjelajahi Tampilan 3D',
+        body: `<ul class="tut-list">
+          <li><svg class="icon"><use href="#i-drag"/></svg><span><b>Klik kiri + geser</b> — memindahkan area pandang (pan)</span></li>
+          <li><svg class="icon"><use href="#i-zoom"/></svg><span><b>Scroll mouse / klik kanan + geser</b> — memperbesar atau memperkecil tampilan (zoom)</span></li>
+          <li><svg class="icon"><use href="#i-rotate"/></svg><span><b>Tahan Ctrl + klik kiri + geser</b> — memutar sudut pandang (rotasi/tilt)</span></li>
+        </ul>`
+      },
+      {
+        icon: 'i-layers',
+        title: 'Tombol "Dashboard Informasi"',
+        body: '<p>Di pojok kanan atas ada tombol <b>Dashboard Informasi</b>. Tombol ini membuka panel geser dari sisi kanan yang berisi kontrol dataset, penjelasan penelitian, hasil analisis, metadata teknis, hingga bantuan istilah — semuanya tersusun dalam beberapa tab.</p>'
+      },
+      {
+        icon: 'i-plane',
+        title: 'Berpindah Antar Dataset',
+        body: '<p>Pada tab <b>Dataset</b> di dashboard, tersedia tiga pilihan model hasil pemotretan pada ketinggian terbang berbeda:</p><ul class="tut-list"><li><svg class="icon"><use href="#i-check"/></svg><span><b>Multi Altitude</b> — gabungan 100m + 200m</span></li><li><svg class="icon"><use href="#i-check"/></svg><span><b>Flight 1 — 100m</b></span></li><li><svg class="icon"><use href="#i-check"/></svg><span><b>Flight 2 — 200m</b></span></li></ul><p style="margin-top:10px">Klik salah satu tombol untuk memuat ulang tampilan dengan model tersebut.</p>'
+      },
+      {
+        icon: 'i-search',
+        title: 'Pencarian Ruko Cerdas',
+        body: '<p>Gunakan <b>Kolom Pencarian</b> di tengah bawah layar untuk mencari ruko secara instan. Kamu bisa mengetikkan <b>Nama Toko, Jenis Usaha, Nomor ID, atau Blok</b> (contoh: "38 F" atau "Cafe"). Klik hasil pencarian, dan kamera akan otomatis terbang ke lokasi ruko tersebut!</p>'
+      },
+      {
+        icon: 'i-check',
+        title: 'Siap Menjelajah!',
+        body: '<p>Tutorial ini bisa dibuka kembali kapan saja lewat tombol bulat <b>(?)</b> di pojok kiri bawah layar, atau lewat tab <b>Bantuan</b> pada dashboard.</p><p style="margin-top:8px">Selamat menjelajahi model 3D-nya!</p>'
+      }
+    ];
+    let tutStep = 0;
+
+    function renderTutorialStep() {
+      const s = tutorialSteps[tutStep];
+      document.getElementById('tutStepPill').textContent = 'Langkah ' + (tutStep + 1) + '/' + tutorialSteps.length;
+      document.getElementById('tutBody').innerHTML =
+        '<div class="tutorial-icon-badge"><svg class="icon"><use href="#' + s.icon + '"/></svg></div>' +
+        '<h3>' + s.title + '</h3>' + s.body;
+
+      const dotsEl = document.getElementById('tutDots');
+      dotsEl.innerHTML = tutorialSteps.map(function(_, i) {
+        return '<span class="' + (i === tutStep ? 'active' : '') + '"></span>';
+      }).join('');
+
+      document.getElementById('tutPrevBtn').style.visibility = tutStep === 0 ? 'hidden' : 'visible';
+      const nextBtn = document.getElementById('tutNextBtn');
+      const isLast = tutStep === tutorialSteps.length - 1;
+      nextBtn.textContent = isLast ? 'Mulai Jelajahi' : 'Lanjut';
+      document.getElementById('tutSkipBtn').style.visibility = isLast ? 'hidden' : 'visible';
+    }
+
+    function nextTutorialStep() {
+      if (tutStep < tutorialSteps.length - 1) { tutStep++; renderTutorialStep(); }
+      else { closeTutorial(); }
+    }
+
+    function prevTutorialStep() {
+      if (tutStep > 0) { tutStep--; renderTutorialStep(); }
+    }
+
+    function openTutorial(resetToStart) {
+      if (resetToStart !== false) tutStep = 0;
+      renderTutorialStep();
+      document.getElementById('tutorialBackdrop').classList.add('active');
+    }
+
+    function closeTutorial() {
+      document.getElementById('tutorialBackdrop').classList.remove('active');
+      localStorage.setItem('lod3_tutorial_seen', '1');
+    }
+
+    document.getElementById('tutorialBackdrop').addEventListener('click', function(e) {
+      if (e.target === this) closeTutorial();
+    });
+    document.addEventListener('keydown', function(e) {
+      if (!document.getElementById('tutorialBackdrop').classList.contains('active')) return;
+      if (e.key === 'Escape') closeTutorial();
+      if (e.key === 'ArrowRight') nextTutorialStep();
+      if (e.key === 'ArrowLeft') prevTutorialStep();
+    });
+
+    window.addEventListener('load', initViewer);
+  </script>
+</body>
+</html>
